@@ -292,9 +292,12 @@ def create_year_card(name: str, items: list) -> bytes:
 # ---------- TOP NAVIGATION ----------
 st.markdown(
     """
-    <nav class="top-nav">
+    <nav class="top-nav" aria-label="Page sections">
       <div class="brand">✦ A little light, a little magic</div>
-      <div class="nav-links">
+      <button type="button" class="nav-toggle" aria-expanded="false" aria-controls="nav-menu" aria-label="Menu">
+        <span></span><span></span><span></span>
+      </button>
+      <div class="nav-links" id="nav-menu">
         <a href="#celebration">Celebration</a>
         <a href="#journey">Your journey</a>
         <a href="#little-reminders">Reminders</a>
@@ -317,24 +320,61 @@ PAGE_JS = """
   if (window.__diwaliInit) return;
   window.__diwaliInit = true;
 
+  var cancelScroll = function () {};
+
   function goTo(id) {
     var target = document.getElementById(id);
     if (!target) return;
-    target.scrollIntoView({ block: "start" });
-    // images and fonts finishing loading can shift the page; re-check a few times
-    [300, 800, 1800].forEach(function (ms) {
-      setTimeout(function () {
-        if (Math.abs(target.getBoundingClientRect().top - 90) > 8) target.scrollIntoView({ block: "start" });
+    cancelScroll();
+    var calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    function scroll() { target.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "start" }); }
+    scroll();
+    // images and fonts finishing loading can shift the page; re-check a few times,
+    // but stop as soon as the visitor scrolls or taps for themselves
+    var timers = [900, 1600, 2500].map(function (ms) {
+      return setTimeout(function () {
+        var wanted = parseFloat(getComputedStyle(target).scrollMarginTop) || 0;
+        if (Math.abs(target.getBoundingClientRect().top - wanted) > 8) scroll();
       }, ms);
     });
+    var inputs = ["wheel", "touchstart", "pointerdown", "keydown"];
+    cancelScroll = function () {
+      timers.forEach(clearTimeout);
+      inputs.forEach(function (ev) { document.removeEventListener(ev, cancelScroll, true); });
+    };
+    inputs.forEach(function (ev) { document.addEventListener(ev, cancelScroll, true); });
+    // move keyboard / screen reader focus to the section without a second jump
+    target.setAttribute("tabindex", "-1");
+    target.focus({ preventScroll: true });
   }
+
+  // mobile hamburger menu
+  function setMenu(open) {
+    var nav = document.querySelector(".top-nav");
+    if (!nav) return;
+    nav.classList.toggle("open", open);
+    var btn = nav.querySelector(".nav-toggle");
+    if (btn) btn.setAttribute("aria-expanded", String(open));
+  }
+  function menuIsOpen() { return !!document.querySelector(".top-nav.open"); }
+
   document.addEventListener("click", function (e) {
-    var a = e.target.closest && e.target.closest('.top-nav a[href^="#"]');
-    if (!a) return;
+    if (!e.target.closest) return;
+    if (e.target.closest(".top-nav .nav-toggle")) { setMenu(!menuIsOpen()); return; }
+    var a = e.target.closest('.top-nav a[href^="#"]');
+    if (!a) { if (!e.target.closest(".top-nav .nav-links")) setMenu(false); return; }
     e.preventDefault();
     e.stopPropagation();
+    setMenu(false);
     goTo(a.getAttribute("href").slice(1));
   }, true);
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Escape" || !menuIsOpen()) return;
+    setMenu(false);
+    var btn = document.querySelector(".top-nav .nav-toggle");
+    if (btn) btn.focus();
+  });
+  window.matchMedia("(min-width: 1025px)").addEventListener("change", function () { setMenu(false); });
 
   var audio = new Audio("__SRC__");
   audio.loop = true;
@@ -530,7 +570,7 @@ for index, (number, title, body, symbol) in enumerate(journey_cards):
     with journey_cols[index % 3]:
         st.markdown(
             f"""
-            <div class="journey-card">
+            <div class="journey-card jc-{number}">
               <div class="card-top"><span>{number}</span><span>{symbol}</span></div>
               <h3>{title}</h3>
               <p>{body}</p>
@@ -895,4 +935,3 @@ st.markdown(
     '<div class="footer">Made with ♡ by Samarth Jain (Subh) · Diwali Edition</div>',
     unsafe_allow_html=True,
 )
-
