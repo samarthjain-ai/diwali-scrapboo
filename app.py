@@ -9,6 +9,7 @@ import time
 import uuid
 from io import BytesIO
 from pathlib import Path
+from urllib.parse import quote
 
 import streamlit as st
 import streamlit.components.v1 as components
@@ -36,7 +37,10 @@ QUOTES = [
 
 SENDER = "Samarth Jain (Subh)"
 MAX_DIYAS = 9
-MUSIC_FILE = Path(__file__).resolve().parent / "static" / "diwali_ambient.mp3"  # served at /app/static/
+STATIC_DIR = BASE_DIR / "static"
+MUSIC_FILE = STATIC_DIR / "diwali_ambient.mp3"  # served at app/static/
+if not MUSIC_FILE.exists():  # tolerate a slightly different name, e.g. diwali_ambient.mp3.mp3
+    MUSIC_FILE = next(iter(sorted(STATIC_DIR.glob("*.mp3"))), MUSIC_FILE)
 
 # Diwali 2026 (India): Dhanteras 6 Nov, Choti Diwali 7 Nov, Lakshmi Puja 8 Nov,
 # Govardhan Puja 10 Nov, Bhai Dooj 11 Nov.
@@ -380,7 +384,7 @@ PAGE_JS = """
   audio.loop = true;
   audio.volume = 0.45;
   window.__diwaliAudio = audio;
-  var events = ["pointerdown", "keydown", "touchstart"];
+  var events = ["pointerdown", "pointerup", "touchend", "click", "keydown"];
   function stop() { events.forEach(function (ev) { document.removeEventListener(ev, start, true); }); }
   function start() { audio.play().then(stop).catch(function () {}); }
   events.forEach(function (ev) { document.addEventListener(ev, start, true); });
@@ -388,7 +392,9 @@ PAGE_JS = """
 })();
 """
 
-_music_src = "/app/static/diwali_ambient.mp3" if MUSIC_FILE.exists() else ""
+_music_src = f"app/static/{quote(MUSIC_FILE.name)}" if MUSIC_FILE.exists() else ""
+if not _music_src:
+    st.warning(f"Song not found. Put your MP3 in this folder: {STATIC_DIR}")
 _page_js = PAGE_JS.replace("__SRC__", _music_src)
 try:
     st.html("<script>" + _page_js + "</script>", unsafe_allow_javascript=True)
